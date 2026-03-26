@@ -330,6 +330,98 @@ local function filter_hosts(hosts, query)
 	return matches
 end
 
+--- Removes leading and trailing whitespace from a string.
+--- @param value string
+--- @return string
+local function trim(value)
+	return (value:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+--- Formats a host as a single display line.
+--- @param host table
+--- @return string
+local function format_host_line(host)
+	return table.concat({
+		host.name or "",
+		host.ssh_target or "",
+		host.remote_dir or "",
+	}, "\t")
+end
+
+--- Checks whether `fzf` is available on PATH.
+--- @return boolean
+local function has_fzf()
+	local status, err = Command("fzf"):arg("--version"):status()
+	return status ~= nil and err == nil and status.success
+end
+
+--- Uses `fzf` for host selection when available, providing a live-updating list.
+--- @param hosts table[]
+--- @return table|nil host
+--- @return string|nil err
+local function choose_host_with_fzf(hosts)
+	local permit = ui.hide()
+
+	local child, err = Command("fzf")
+		:arg({
+			"--prompt=sendrecv host> ",
+			"--layout=reverse",
+			"--height=60%",
+			"--border",
+			"--delimiter=\t",
+			"--with-nth=2,3,4",
+			"--nth=2,3,4",
+		})
+		:stdin(Command.PIPED)
+		:stdout(Command.PIPED)
+		:stderr(Command.PIPED)
+		:spawn()
+
+	if not child then
+		permit:drop()
+		return nil, err and tostring(err) or "Failed to start fzf."
+	end
+
+	local input = {}
+	for i, host in ipairs(hosts) do
+		input[#input + 1] = string.format("%d\t%s", i, format_host_line(host))
+	end
+
+	local write_ok, write_err = child:write_all(table.concat(input, "\n") .. "\n")
+	if write_ok then
+		write_ok, write_err = child:flush()
+	end
+
+	local output, output_err = child:wait_with_output()
+	permit:drop()
+
+	if not write_ok then
+		return nil, write_err and tostring(write_err) or "Failed to send candidates to fzf."
+	end
+	if not output then
+		return nil, output_err and tostring(output_err) or "Failed to read fzf output."
+	end
+	if not output.status.success and output.status.code ~= 130 then
+		local stderr = trim(output.stderr or "")
+		if stderr ~= "" then
+			return nil, stderr
+		end
+		return nil, string.format("fzf exited with code %s.", output.status.code)
+	end
+
+	local selected = trim(output.stdout or "")
+	if selected == "" then
+		return nil, "cancelled"
+	end
+
+	local idx = tonumber(selected:match("^(%d+)"))
+	if not idx or not hosts[idx] then
+		return nil, "Failed to resolve selected host."
+	end
+
+	return hosts[idx], nil
+end
+
 --- Prompts the user to choose a host.
 --- Uses a text filter first, then a compact picker when multiple matches remain.
 --- @param hosts table[]
@@ -342,11 +434,14 @@ local function choose_host(hosts)
 	if #hosts == 1 then
 		return hosts[1], nil
 	end
+	if has_fzf() then
+		return choose_host_with_fzf(hosts)
+	end
 
 	local value, event = ya.input {
 		title = "sendrecv host search:",
 		value = "",
-		position = { "center", w = 50 },
+		pos = { "center", w = 50 },
 	}
 	if event == 2 then
 		return nil, "cancelled"

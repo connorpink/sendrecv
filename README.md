@@ -9,6 +9,7 @@ This plugin solves one specific problem: selecting a configured `sendrecv` host 
 - Yazi `>= 25.5.28`
 - `sendrecv` installed on your `PATH`
 - `sendrecv` version with `sendrecv hosts --json`
+- Optional: `fzf` on your `PATH` for a live-updating host picker
 
 ## Installation
 
@@ -33,11 +34,12 @@ desc = "Pick a host and send selection with sendrecv"
 
 - If no hosts are configured, the plugin shows an error.
 - If one host is configured, it uses that host directly.
-- If multiple hosts are configured, it prompts for a search query and filters by:
+- If multiple hosts are configured and `fzf` is installed, the plugin opens a live-updating fuzzy picker in the terminal.
+- If multiple hosts are configured and `fzf` is not installed, the plugin prompts for a search query and filters by:
   - host name
   - `ssh_target`
   - `remote_dir`
-- If the query matches multiple hosts, the plugin opens a `ya.which()` chooser for the filtered results.
+- If the fallback query matches multiple hosts, the plugin opens a `ya.which()` chooser for the filtered results.
 - The transfer itself runs as a standard Yazi shell task, so you can return to Yazi immediately and inspect progress with `w`.
 
 ## Notes
