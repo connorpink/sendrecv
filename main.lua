@@ -355,12 +355,29 @@ local function has_fzf()
 	return status ~= nil and err == nil and status.success
 end
 
+--- Acquires terminal control for interactive external pickers.
+--- Supports both `ui.hide()` and `ya.hide()` depending on Yazi version.
+--- @return table|nil permit
+--- @return string|nil err
+local function hide_ui()
+	if ui and type(ui.hide) == "function" then
+		return ui.hide(), nil
+	end
+	if ya and type(ya.hide) == "function" then
+		return ya.hide(), nil
+	end
+	return nil, "Your Yazi version does not expose `ui.hide()` or `ya.hide()`."
+end
+
 --- Uses `fzf` for host selection when available, providing a live-updating list.
 --- @param hosts table[]
 --- @return table|nil host
 --- @return string|nil err
 local function choose_host_with_fzf(hosts)
-	local permit = ui.hide()
+	local permit, hide_err = hide_ui()
+	if not permit then
+		return nil, hide_err
+	end
 
 	local child, err = Command("fzf")
 		:arg({
