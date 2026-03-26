@@ -8,15 +8,46 @@
 --- @return string[]
 local function get_selected_paths()
 	return ya.sync(function()
+		local function safe_get(fn)
+			local ok, value = pcall(fn)
+			if ok then
+				return value
+			end
+			return nil
+		end
+
+		local function push_path(paths, value)
+			if value ~= nil then
+				paths[#paths + 1] = tostring(value)
+			end
+		end
+
 		local paths = {}
-		for _, url in pairs(cx.active.selected) do
-			paths[#paths + 1] = tostring(url)
+		local active = safe_get(function()
+			return cx.active
+		end)
+		local selected = active and safe_get(function()
+			return active.selected
+		end)
+
+		if type(selected) == "table" then
+			for _, url in pairs(selected) do
+				push_path(paths, url)
+			end
 		end
 
 		if #paths == 0 then
-			local hovered = cx.active.current.hovered
+			local current = active and safe_get(function()
+				return active.current
+			end)
+			local hovered = current and safe_get(function()
+				return current.hovered
+			end)
 			if hovered then
-				paths[#paths + 1] = tostring(hovered.url)
+				local hovered_url = safe_get(function()
+					return hovered.url
+				end)
+				push_path(paths, hovered_url or hovered)
 			end
 		end
 
