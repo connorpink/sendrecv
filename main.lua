@@ -16,9 +16,15 @@ local get_selected_paths = ya.sync(function()
 	end
 
 	local function push_path(paths, value)
-		if value ~= nil then
-			paths[#paths + 1] = tostring(value)
+		if value == nil then
+			return
 		end
+		-- Newer Yazi (26.x) yields File objects from `selected`; older versions yield Urls.
+		-- tostring() on a File gives "File: 0x...", so unwrap its `.url` first.
+		local url = safe_get(function()
+			return value.url
+		end)
+		paths[#paths + 1] = tostring(url or value)
 	end
 
 	local paths = {}
